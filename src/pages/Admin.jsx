@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context';
+import PostImage from '../components/PostImage';
 import { check, compact, friendlyError, supabase, timeAgo } from '../lib';
 import { Avatar, Empty, ErrorBox, Icon, Modal, PostText, Spinner } from '../components/ui';
 
@@ -63,5 +64,5 @@ export default function Admin() {
 }
 
 function AdminReview({ post, onClose }) {
-  return <Modal title="Review post" wide onClose={onClose}><div className="modal-body"><div className="admin-post-head"><strong>@{post.author?.username}</strong><span className="status-pill">{post.removed_at ? 'Hidden' : 'Visible'}</span></div><PostText text={post.body || 'This post has no text.'} /></div></Modal>;
+  return <Modal title="Review post" wide onClose={onClose}><div className="modal-body"><div className="admin-post-head"><strong>@{post.author?.username}</strong><span className="status-pill">{post.removed_at ? 'Hidden' : 'Visible'}</span></div><PostText text={post.body || 'This post has no text.'} /><PostImage path={post.image_path} /></div></Modal>;
 }

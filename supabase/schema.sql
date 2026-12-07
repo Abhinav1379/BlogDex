@@ -35,8 +35,10 @@ create table if not exists public.blogdex_posts (
   created_at timestamptz not null default now(),
   updated_at timestamptz,
   removed_at timestamptz,
+  image_path text,
   check (char_length(btrim(body)) > 0)
 );
+alter table public.blogdex_posts add column if not exists image_path text;
 
 create or replace function public.blogdex_can_view_post(target_id uuid)
 returns boolean language sql stable security definer set search_path = ''
@@ -133,8 +135,8 @@ revoke all on public.blogdex_profiles, public.blogdex_admin, public.blogdex_post
 grant select on public.blogdex_profiles, public.blogdex_posts to anon, authenticated;
 grant insert (id, username, display_name, bio, location, website) on public.blogdex_profiles to authenticated;
 grant update (username, display_name, bio, location, website) on public.blogdex_profiles to authenticated;
-grant insert (id, author_id, body) on public.blogdex_posts to authenticated;
-grant update (body) on public.blogdex_posts to authenticated;
+grant insert (id, author_id, body, image_path) on public.blogdex_posts to authenticated;
+grant update (body, image_path) on public.blogdex_posts to authenticated;
 grant delete on public.blogdex_posts to authenticated;
 grant select, insert, delete on public.blogdex_likes, public.blogdex_follows, public.blogdex_bookmarks to authenticated;
 grant select, insert, delete on public.blogdex_comments to authenticated;
@@ -323,12 +325,13 @@ grant execute on function public.blogdex_is_active(),
   public.blogdex_resolve_report(uuid,text), public.blogdex_admin_users() to authenticated;
 
 create or replace view public.blogdex_feed with (security_invoker = true) as
-select p.*, a.username, a.display_name,
+select p.id, p.author_id, p.body, p.created_at, p.updated_at, p.removed_at, a.username, a.display_name,
   (select count(*) from public.blogdex_likes l where l.post_id = p.id) as like_count,
   (select count(*) from public.blogdex_comments c where c.post_id = p.id) as comment_count,
   exists(select 1 from public.blogdex_likes l where l.post_id = p.id and l.user_id = auth.uid()) as liked,
   exists(select 1 from public.blogdex_bookmarks b where b.post_id = p.id and b.user_id = auth.uid()) as bookmarked,
-  to_tsvector('simple', p.body || ' ' || a.username || ' ' || a.display_name) as search_document
+  to_tsvector('simple', p.body || ' ' || a.username || ' ' || a.display_name) as search_document,
+  p.image_path
 from public.blogdex_posts p join public.blogdex_profiles a on a.id = p.author_id
 where p.removed_at is null and not a.is_suspended;
 

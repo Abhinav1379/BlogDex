@@ -579,3 +579,12 @@ kbd { font: inherit; font-size: 9px; color: var(--muted); background: var(--pane
   .auth-form-wrap h2 { font-size: 30px; }
   .auth-signup .auth-form-wrap { padding-top: 65px; }
 }
+.post-image { display: block; width: 100%; max-height: 480px; object-fit: contain; border-radius: 14px; margin: 12px 0; background: var(--surface); }
+.image-picker { display: grid; gap: 8px; margin: 12px 0; font-size: 13px; }
+.announcement-badge { display: inline-block; margin: 6px 0; padding: 4px 10px; border-radius: 20px; background: #36b47722; color: var(--text); font-size: 12px; font-weight: 700; border: 1px solid #36b47766; }
+.post-translation { margin: 8px 0; }
+.translation-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.translation-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 10px; }
+.translation-controls label { display: grid; gap: 5px; font-size: 12px; flex: 1 1 140px; min-width: 0; }
+.translation-controls select { width: 100%; min-width: 0; }
+.translation-label { font-size: 12px; margin-top: 12px; opacity: .75; }

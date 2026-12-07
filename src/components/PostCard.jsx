@@ -4,6 +4,9 @@ import { useApp } from '../context';
 import { check, compact, friendlyError, supabase, timeAgo } from '../lib';
 import { Avatar, Empty, ErrorBox, Icon, Modal, PostText, Spinner } from './ui';
 import Compose from './Compose';
+import PostImage from './PostImage';
+import PostTranslation from './PostTranslation';
+import { isAnnouncement } from '../../shared/translation.mjs';
 
 export default function PostCard({ post: source }) {
   const { profile, isAdmin, refresh, notify } = useApp();
@@ -42,6 +45,7 @@ export default function PostCard({ post: source }) {
     try {
       const removed = check(await supabase.from('blogdex_posts').delete().eq('id', post.id).eq('author_id', profile.id).select('id'));
       if (!removed.length) throw new Error('Post not found, or it belongs to another user.');
+      if (post.image_path) await supabase.storage.from('blogdex-images').remove([post.image_path]);
       refresh(); notify('Post deleted.'); setModal('');
     }
     catch (error) { notify(friendlyError(error), 'error'); }
@@ -62,7 +66,10 @@ export default function PostCard({ post: source }) {
         {!own && <button onClick={() => setModal('report')}><Icon name="flag" size={16} /> Report post</button>}
         {isAdmin && <button className="danger-text" disabled={!!pending} onClick={moderate}><Icon name="shield" size={16} /> Hide as admin</button>}
       </div></details></div>
+      {isAnnouncement(post.body) && <span className="announcement-badge">Announcement</span>}
       {post.body && <PostText text={post.body} />}
+      {post.body && <PostTranslation text={post.body} />}
+      <PostImage path={post.image_path} />
       <div className="post-actions"><button className="post-action comment-action" onClick={() => setModal('comments')} aria-label={`${post.comment_count} comments`}><Icon name="message" size={18} /><span>{compact(post.comment_count)}</span></button><button className={`post-action like-action ${post.liked ? 'is-liked' : ''}`} disabled={!!pending} onClick={() => toggle('like')} aria-label={post.liked ? 'Unlike post' : 'Like post'} aria-pressed={post.liked}><Icon name="heart" size={18} fill={post.liked ? 'currentColor' : 'none'} /><span>{compact(post.like_count)}</span></button><button className={`post-action bookmark-action ${post.bookmarked ? 'is-bookmarked' : ''}`} disabled={!!pending} onClick={() => toggle('bookmark')} aria-label={post.bookmarked ? 'Remove bookmark' : 'Bookmark post'} aria-pressed={post.bookmarked}><Icon name="bookmark" size={17} fill={post.bookmarked ? 'currentColor' : 'none'} /></button><button className="post-action share-action" onClick={share} aria-label="Share post"><Icon name="share" size={17} /></button></div>
     </div>
     {modal === 'edit' && <Compose post={post} onClose={() => setModal('')} />}
