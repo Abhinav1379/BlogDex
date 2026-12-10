@@ -31,8 +31,8 @@ For a brand new Supabase project, run `supabase/schema.sql` first, then `supabas
 Local `.env` already contains:
 
 ```dotenv
-VITE_SUPABASE_URL=https://hntpnkuxggdzlyskjjtf.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_UHtTqOw7_mdSu3raK-_zDg_Q-kn444y
+VITE_SUPABASE_URL=
+VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
 If removed, add both variables in Vercel → blogdex → Settings → Environment Variables, for Production (and Preview/Development if needed). No separate Vercel Supabase integration is required. If the Supabase project was deleted, replace both values locally and on Vercel with the new project's URL and publishable key. If paused, resume it in Supabase Dashboard.
