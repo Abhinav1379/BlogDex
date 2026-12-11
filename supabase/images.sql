@@ -1,6 +1,7 @@
 -- Run in Supabase SQL Editor to restore IMAGES ONLY. Existing text is preserved.
 begin;
 alter table public.blogdex_posts add column if not exists image_path text;
+alter table public.blogdex_profiles add column if not exists avatar_path text;
 grant insert (image_path), update (image_path) on public.blogdex_posts to authenticated;
 
 create or replace function public.blogdex_validate_image()
@@ -67,7 +68,7 @@ select p.id, p.author_id, p.body, p.created_at, p.updated_at, p.removed_at, a.us
   exists(select 1 from public.blogdex_likes l where l.post_id = p.id and l.user_id = auth.uid()) as liked,
   exists(select 1 from public.blogdex_bookmarks b where b.post_id = p.id and b.user_id = auth.uid()) as bookmarked,
   to_tsvector('simple', p.body || ' ' || a.username || ' ' || a.display_name) as search_document,
-  p.image_path
+  p.image_path, a.avatar_path
 from public.blogdex_posts p join public.blogdex_profiles a on a.id = p.author_id
 where p.removed_at is null and not a.is_suspended;
 grant select on public.blogdex_feed to authenticated;

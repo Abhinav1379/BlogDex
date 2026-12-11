@@ -12,7 +12,11 @@ MyMemory limits anonymous free usage to 5,000 characters/day and each request to
 
 Deploy with `npx vercel --prod`. Local development works with the same browser API calls. Check with `node scripts/check-translation.mjs` and `npm run build`.
 
-BlogDex supports text posts with one optional JPG, PNG, or WebP image (up to 5 MB). Videos are disabled. Posts still require a text caption. Profile avatars use initials.
+BlogDex supports text posts with one optional JPG, PNG, or WebP image (up to 5 MB). Videos are disabled. Posts still require a text caption.
+
+## Profile pictures
+
+Run [supabase/avatars.sql](supabase/avatars.sql) after `schema.sql`. In **Edit profile**, choose a JPG, PNG, or WebP file up to 5 MB and save. Profile pictures are public. Profiles without a picture display initials.
 
 ## Existing project: enable images
 
@@ -29,6 +33,8 @@ For a brand new Supabase project, run `supabase/schema.sql` first, then `supabas
 ## Encrypted direct messages
 
 Run [supabase/messages.sql](supabase/messages.sql) in the Supabase SQL Editor after `schema.sql`, then deploy the updated app over HTTPS. Messages has Inbox, Following, Search people, and Blocked views. Every send requires the sender to follow the recipient. Both accounts must enable messaging, and either account can block the other.
+
+Reapply `messages.sql` for message actions. **Select messages** offers copy, forwarding, and deletion, plus reply when one message is selected. You can delete your own messages for everyone or hide messages from your inbox. **Clear conversation** clears the existing history on your side. **Enter to send** is enabled by default with Shift+Enter for a new line. DM translation requires a browser with the on-device Translator API and a supported language pair.
 
 The browser encrypts message text using Web Crypto (P-256 ECDH, HKDF-SHA-256, and AES-256-GCM). It stores the private key locally as a non-exportable key. Supabase stores public keys, encrypted recovery backups, ciphertext, and delivery metadata such as participants and timestamps. Users can restore their key on another browser with their recovery code. Keep the code in a password manager. If all unlocked browsers and the code are lost, the message history is inaccessible.
 

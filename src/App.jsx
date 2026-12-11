@@ -74,8 +74,11 @@ export default function App() {
       { schema: 'public', table, event, filter: `${column}=eq.${dmUserId}` }, refreshDms);
     watch('blogdex_messages', 'INSERT', 'sender_id');
     watch('blogdex_messages', 'INSERT', 'recipient_id');
+    watch('blogdex_messages', 'UPDATE', 'sender_id');
+    watch('blogdex_messages', 'UPDATE', 'recipient_id');
     watch('blogdex_dm_reads', 'INSERT', 'reader_id');
     watch('blogdex_dm_reads', 'UPDATE', 'reader_id');
+    watch('blogdex_dm_hidden', 'INSERT', 'user_id');
     channel.subscribe(status => { if (status === 'SUBSCRIBED') refreshDms(); });
     const sync = () => { if (document.visibilityState === 'visible') refreshDms(); };
     document.addEventListener('visibilitychange', sync);

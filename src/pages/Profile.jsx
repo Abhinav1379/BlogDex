@@ -4,6 +4,7 @@ import { useApp } from '../context';
 import { check, compact, friendlyError, supabase } from '../lib';
 import { Avatar, Empty, ErrorBox, Icon, Modal, Spinner } from '../components/ui';
 import { Feed } from './Feed';
+import { validateImage } from '../../shared/images.mjs';
 
 export default function Profile() {
   const { username } = useParams();
@@ -38,18 +39,35 @@ function EditProfile({ person, onClose }) {
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError('');
     const form = new FormData(event.currentTarget);
+    const picture = form.get('picture');
+    const avatars = supabase.storage.from('blogdex-avatars');
+    let uploadedPath;
     try {
       const input = Object.fromEntries(['display_name','bio','location','website'].map(name => [name, String(form.get(name) || '').trim()]));
       if (input.website) {
         try { const website = new URL(/^https?:\/\//i.test(input.website) ? input.website : `https://${input.website}`); if (!['http:','https:'].includes(website.protocol)) throw new Error(); input.website = website.href; }
         catch { throw new Error('Enter a valid website address.'); }
       }
-      check(await supabase.from('blogdex_profiles').update(input).eq('id', person.id).select('id').single());
+      if (picture?.name) {
+        const extension = validateImage(picture);
+        const path = `${person.id}/${crypto.randomUUID()}.${extension}`;
+        check(await avatars.upload(path, picture, { contentType: picture.type, upsert: false }));
+        uploadedPath = path;
+        input.avatar_path = path;
+      }
+      let update = supabase.from('blogdex_profiles').update(input).eq('id', person.id);
+      if (uploadedPath) update = person.avatar_path ? update.eq('avatar_path', person.avatar_path) : update.is('avatar_path', null);
+      const saved = check(await update.select('id').maybeSingle());
+      if (!saved) throw new Error('The profile changed while you were editing. Reopen Edit profile and try again.');
+      if (uploadedPath && person.avatar_path) await avatars.remove([person.avatar_path]);
       refresh(); notify('Profile updated.'); onClose();
-    } catch (error) { setError(friendlyError(error)); refresh(); }
+    } catch (error) {
+      if (uploadedPath) await avatars.remove([uploadedPath]);
+      setError(friendlyError(error)); refresh();
+    }
     finally { setBusy(false); }
   }
-  return <Modal title="Make it yours" onClose={() => { if (!busy) onClose(); }}><form className="form-stack modal-body" onSubmit={submit}><div className="profile-edit-avatar"><Avatar profile={person} size="large" /><span className="muted">Your initials are your profile picture.</span></div><label>Display name<input name="display_name" defaultValue={person.display_name} maxLength={50} required /></label><label>Bio<textarea name="bio" defaultValue={person.bio} maxLength={160} rows={3} placeholder="Tell your story in a few words." /></label><label>Location<input name="location" defaultValue={person.location} maxLength={60} placeholder="Your little part of the world" /></label><label>Website<input name="website" defaultValue={person.website} maxLength={300} placeholder="https://your-website.com" /></label><ErrorBox message={error} /><button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}<Icon name="check" size={17} /></button></form></Modal>;
+  return <Modal title="Make it yours" onClose={() => { if (!busy) onClose(); }}><form className="form-stack modal-body" onSubmit={submit}><div className="profile-edit-avatar"><Avatar profile={person} size="large" /></div><label>Profile picture<input type="file" name="picture" accept="image/jpeg,image/png,image/webp" disabled={busy} /><small>Public image, JPG, PNG, or WebP up to 5 MB.</small></label><label>Display name<input name="display_name" defaultValue={person.display_name} maxLength={50} required /></label><label>Bio<textarea name="bio" defaultValue={person.bio} maxLength={160} rows={3} placeholder="Tell your story in a few words." /></label><label>Location<input name="location" defaultValue={person.location} maxLength={60} placeholder="Your little part of the world" /></label><label>Website<input name="website" defaultValue={person.website} maxLength={300} placeholder="https://your-website.com" /></label><ErrorBox message={error} /><button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}<Icon name="check" size={17} /></button></form></Modal>;
 }
 
 function FollowList({ person, kind, onClose }) {

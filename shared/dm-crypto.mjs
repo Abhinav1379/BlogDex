@@ -55,12 +55,27 @@ function messageParameters({ id, sender_id, recipient_id, iv }) {
   return { name: 'AES-GCM', iv: bytes(iv), additionalData: encode(['BlogDex DM message v1', id, sender_id, recipient_id]) };
 }
 
-export async function sealMessage(key, sender_id, recipient_id, body) {
+export async function sealMessage(key, sender_id, recipient_id, body, { replyTo, forwarded } = {}) {
   const message = { id: crypto.randomUUID(), sender_id, recipient_id, iv: hex(crypto.getRandomValues(new Uint8Array(12))) };
-  const ciphertext = await crypto.subtle.encrypt(messageParameters(message), key, encoder.encode(body));
+  let plaintext = encoder.encode(body);
+  // Existing messages are valid UTF-8, so 0xff can introduce encrypted metadata.
+  if (replyTo || forwarded) {
+    const encoded = encoder.encode(replyTo ? `R${replyTo}${body}` : `F${body}`);
+    plaintext = new Uint8Array(encoded.length + 1);
+    plaintext[0] = 0xff;
+    plaintext.set(encoded, 1);
+  }
+  const ciphertext = await crypto.subtle.encrypt(messageParameters(message), key, plaintext);
   return { ...message, ciphertext: hex(ciphertext) };
 }
 
 export async function openMessage(key, message) {
-  return decoder.decode(await crypto.subtle.decrypt(messageParameters(message), key, bytes(message.ciphertext)));
+  const plaintext = new Uint8Array(await crypto.subtle.decrypt(messageParameters(message), key, bytes(message.ciphertext)));
+  if (plaintext[0] !== 0xff) return { text: decoder.decode(plaintext) };
+  const content = decoder.decode(plaintext.subarray(2));
+  if (plaintext[1] === 70) return { text: content, forwarded: true };
+  if (plaintext[1] === 82 && /^[0-9a-f-]{36}$/.test(content.slice(0, 36))) {
+    return { text: content.slice(36), replyTo: content.slice(0, 36) };
+  }
+  throw new Error('Invalid message format.');
 }

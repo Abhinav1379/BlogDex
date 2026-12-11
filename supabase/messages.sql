@@ -31,6 +31,18 @@ create index if not exists blogdex_messages_sender_date on public.blogdex_messag
 create index if not exists blogdex_messages_recipient_date on public.blogdex_messages(recipient_id, created_at desc, id desc);
 create index if not exists blogdex_messages_pair_date on public.blogdex_messages(sender_id, recipient_id, created_at desc, id desc);
 
+alter table public.blogdex_messages add column if not exists deleted_at timestamptz;
+alter table public.blogdex_messages alter column iv drop not null, alter column ciphertext drop not null;
+alter table public.blogdex_messages drop constraint if exists blogdex_message_payload;
+alter table public.blogdex_messages drop constraint if exists blogdex_messages_ciphertext_check;
+alter table public.blogdex_messages add constraint blogdex_messages_ciphertext_check
+  check (char_length(ciphertext) between 34 and 12400
+    and char_length(ciphertext) % 2 = 0 and ciphertext !~ '[^0-9a-f]');
+alter table public.blogdex_messages add constraint blogdex_message_payload check (
+  (deleted_at is null and iv is not null and ciphertext is not null)
+  or (deleted_at is not null and iv is null and ciphertext is null)
+);
+
 create table if not exists public.blogdex_dm_reads (
   reader_id uuid references public.blogdex_dm_keys(user_id) on delete cascade,
   peer_id uuid references public.blogdex_dm_keys(user_id) on delete cascade,
@@ -39,6 +51,15 @@ create table if not exists public.blogdex_dm_reads (
   primary key (reader_id, peer_id)
 );
 create index if not exists blogdex_dm_reads_peer on public.blogdex_dm_reads(peer_id);
+alter table public.blogdex_dm_reads add column if not exists cleared_at timestamptz;
+alter table public.blogdex_dm_reads add column if not exists cleared_id uuid;
+
+create table if not exists public.blogdex_dm_hidden (
+  user_id uuid references public.blogdex_dm_keys(user_id) on delete cascade,
+  message_id uuid references public.blogdex_messages(id) on delete cascade,
+  primary key (user_id, message_id)
+);
+create index if not exists blogdex_dm_hidden_message on public.blogdex_dm_hidden(message_id);
 
 create table if not exists public.blogdex_dm_reports (
   message_id uuid primary key references public.blogdex_messages(id) on delete cascade,
@@ -55,12 +76,19 @@ alter table public.blogdex_dm_keys enable row level security;
 alter table public.blogdex_dm_blocks enable row level security;
 alter table public.blogdex_messages enable row level security;
 alter table public.blogdex_dm_reads enable row level security;
+alter table public.blogdex_dm_hidden enable row level security;
 alter table public.blogdex_dm_reports enable row level security;
 
 revoke all on public.blogdex_dm_keys, public.blogdex_dm_blocks, public.blogdex_messages, public.blogdex_dm_reads, public.blogdex_dm_reports
   from public, anon, authenticated;
 grant select on public.blogdex_dm_keys, public.blogdex_dm_blocks, public.blogdex_messages, public.blogdex_dm_reads, public.blogdex_dm_reports to authenticated;
 grant update (status) on public.blogdex_dm_reports to authenticated;
+revoke all on public.blogdex_dm_hidden from public, anon, authenticated;
+grant select on public.blogdex_dm_hidden to authenticated;
+
+drop policy if exists dm_hidden_owner on public.blogdex_dm_hidden;
+create policy dm_hidden_owner on public.blogdex_dm_hidden for select to authenticated
+  using (user_id = (select auth.uid()) and (select public.blogdex_is_active()));
 
 drop policy if exists dm_key_owner on public.blogdex_dm_keys;
 create policy dm_key_owner on public.blogdex_dm_keys for select to authenticated
@@ -70,7 +98,11 @@ create policy dm_block_owner on public.blogdex_dm_blocks for select to authentic
   using (blocker_id = (select auth.uid()) and (select public.blogdex_is_active()));
 drop policy if exists dm_participant on public.blogdex_messages;
 create policy dm_participant on public.blogdex_messages for select to authenticated
-  using ((sender_id = (select auth.uid()) or recipient_id = (select auth.uid())) and (select public.blogdex_is_active()));
+  using ((sender_id = (select auth.uid()) or recipient_id = (select auth.uid())) and (select public.blogdex_is_active())
+    and not exists (select 1 from public.blogdex_dm_reads r where r.reader_id = (select auth.uid())
+      and r.peer_id = case when sender_id = (select auth.uid()) then recipient_id else sender_id end
+      and (created_at, id) <= (r.cleared_at, r.cleared_id))
+    and not exists (select 1 from public.blogdex_dm_hidden h where h.user_id = (select auth.uid()) and h.message_id = id));
 drop policy if exists dm_read_owner on public.blogdex_dm_reads;
 create policy dm_read_owner on public.blogdex_dm_reads for select to authenticated
   using (reader_id = (select auth.uid()) and (select public.blogdex_is_active()));
@@ -175,11 +207,60 @@ returns void language sql security definer set search_path = '' as $$
     where (r.through_at, r.through_id) < (excluded.through_at, excluded.through_id);
 $$;
 
+create or replace function public.blogdex_delete_dms(target_messages uuid[])
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.blogdex_is_active() or coalesce(cardinality(target_messages), 0) not between 1 and 15 or exists (
+    select 1 from unnest(target_messages) chosen(id) where not exists (
+      select 1 from public.blogdex_messages m where m.id = chosen.id and m.sender_id = auth.uid()
+    )
+  ) then raise exception 'This message is unavailable for deletion.'; end if;
+  update public.blogdex_messages set deleted_at = clock_timestamp(), iv = null, ciphertext = null
+    where id = any(target_messages) and sender_id = auth.uid() and deleted_at is null;
+end;
+$$;
+
+create or replace function public.blogdex_clear_dms(target_id uuid)
+returns void language sql security definer set search_path = '' as $$
+  insert into public.blogdex_dm_reads as r (reader_id, peer_id, through_at, through_id, cleared_at, cleared_id)
+    select auth.uid(), target_id, m.created_at, m.id, m.created_at, m.id
+    from public.blogdex_messages m where public.blogdex_is_active() and (
+      (m.sender_id = auth.uid() and m.recipient_id = target_id) or
+      (m.recipient_id = auth.uid() and m.sender_id = target_id)
+    )
+    order by m.created_at desc, m.id desc limit 1
+  on conflict (reader_id, peer_id) do update set cleared_at = excluded.cleared_at, cleared_id = excluded.cleared_id
+    where r.cleared_at is null or (r.cleared_at, r.cleared_id) < (excluded.cleared_at, excluded.cleared_id);
+$$;
+
+create or replace function public.blogdex_hide_dms(target_messages uuid[])
+returns void language sql security definer set search_path = '' as $$
+  insert into public.blogdex_dm_hidden (user_id, message_id)
+    select auth.uid(), m.id from public.blogdex_messages m
+    where public.blogdex_is_active() and cardinality(target_messages) between 1 and 15
+      and m.id = any(target_messages) and (m.sender_id = auth.uid() or m.recipient_id = auth.uid())
+  on conflict do nothing;
+$$;
+
+create or replace function public.blogdex_forward_dms(target_id uuid, encrypted_messages jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  item jsonb;
+begin
+  if coalesce(jsonb_typeof(encrypted_messages), '') <> 'array' or jsonb_array_length(encrypted_messages) not between 1 and 15 then
+    raise exception 'Select between 1 and 15 messages.';
+  end if;
+  for item in select value from jsonb_array_elements(encrypted_messages) loop
+    perform public.blogdex_send_dm((item->>'id')::uuid, target_id, item->>'iv', item->>'ciphertext');
+  end loop;
+end;
+$$;
+
 create or replace function public.blogdex_dm_unread()
 returns bigint language sql stable set search_path = '' as $$
   select count(*) from public.blogdex_messages m
     left join public.blogdex_dm_reads r on r.reader_id = m.recipient_id and r.peer_id = m.sender_id
-    where m.recipient_id = (select auth.uid())
+    where m.recipient_id = (select auth.uid()) and m.deleted_at is null
       and (r.reader_id is null or (m.created_at, m.id) > (r.through_at, r.through_id));
 $$;
 
@@ -214,7 +295,8 @@ language sql stable set search_path = '' as $$
       select m.recipient_id as peer, m.created_at as sent_at, false as unread
         from public.blogdex_messages m where m.sender_id = (select auth.uid())
       union all
-      select m.sender_id, m.created_at, r.reader_id is null or (m.created_at, m.id) > (r.through_at, r.through_id)
+      select m.sender_id, m.created_at, m.deleted_at is null and
+        (r.reader_id is null or (m.created_at, m.id) > (r.through_at, r.through_id))
         from public.blogdex_messages m
         left join public.blogdex_dm_reads r on r.reader_id = m.recipient_id and r.peer_id = m.sender_id
         where m.recipient_id = (select auth.uid())
@@ -242,11 +324,13 @@ $$;
 revoke all on function public.blogdex_can_send_dm(uuid) from public, anon, authenticated;
 revoke all on function public.blogdex_register_dm_key(text, text, text), public.blogdex_dm_state(uuid),
   public.blogdex_send_dm(uuid, uuid, text, text), public.blogdex_set_dm_block(uuid, boolean),
-  public.blogdex_read_dms(uuid, uuid), public.blogdex_report_dm(uuid, text),
+  public.blogdex_read_dms(uuid, uuid), public.blogdex_report_dm(uuid, text), public.blogdex_delete_dms(uuid[]),
+  public.blogdex_clear_dms(uuid), public.blogdex_hide_dms(uuid[]), public.blogdex_forward_dms(uuid, jsonb),
   public.blogdex_dm_inbox(), public.blogdex_dm_unread(), public.blogdex_dm_people(text, boolean) from public, anon, authenticated;
 grant execute on function public.blogdex_register_dm_key(text, text, text), public.blogdex_dm_state(uuid),
   public.blogdex_send_dm(uuid, uuid, text, text), public.blogdex_set_dm_block(uuid, boolean),
-  public.blogdex_read_dms(uuid, uuid), public.blogdex_report_dm(uuid, text),
+  public.blogdex_read_dms(uuid, uuid), public.blogdex_report_dm(uuid, text), public.blogdex_delete_dms(uuid[]),
+  public.blogdex_clear_dms(uuid), public.blogdex_hide_dms(uuid[]), public.blogdex_forward_dms(uuid, jsonb),
   public.blogdex_dm_inbox(), public.blogdex_dm_unread(), public.blogdex_dm_people(text, boolean) to authenticated;
 
 do $$
@@ -254,7 +338,7 @@ declare
   dm_table text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    foreach dm_table in array array['blogdex_messages', 'blogdex_dm_reads'] loop
+    foreach dm_table in array array['blogdex_messages', 'blogdex_dm_reads', 'blogdex_dm_hidden'] loop
       if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime'
         and schemaname = 'public' and tablename = dm_table) then
         execute format('alter publication supabase_realtime add table public.%I', dm_table);

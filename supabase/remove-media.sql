@@ -68,12 +68,14 @@ select p.*, a.username, a.display_name,
 from public.blogdex_posts p join public.blogdex_profiles a on a.id = p.author_id
 where p.removed_at is null and not a.is_suspended;
 
+alter table public.blogdex_profiles add column if not exists avatar_path text;
 create or replace view public.blogdex_people with (security_invoker = true) as
-select a.*,
+select a.id, a.username, a.display_name, a.bio, a.location, a.website, a.is_suspended, a.created_at,
   (select count(*) from public.blogdex_posts p where p.author_id = a.id and p.removed_at is null) as post_count,
   (select count(*) from public.blogdex_follows f where f.following_id = a.id) as follower_count,
   (select count(*) from public.blogdex_follows f where f.follower_id = a.id) as following_count,
-  to_tsvector('simple', a.username || ' ' || a.display_name || ' ' || a.bio) as search_document
+  to_tsvector('simple', a.username || ' ' || a.display_name || ' ' || a.bio) as search_document,
+  a.avatar_path
 from public.blogdex_profiles a;
 
 revoke all on public.blogdex_feed, public.blogdex_people from anon, authenticated;

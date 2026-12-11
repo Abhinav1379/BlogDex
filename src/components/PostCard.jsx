@@ -15,7 +15,7 @@ export default function PostCard({ post: source }) {
   const [modal, setModal] = useState('');
   const [shareLink, setShareLink] = useState('');
   useEffect(() => setPost(source), [source]);
-  const author = { id: post.author_id, username: post.username, display_name: post.display_name };
+  const author = { id: post.author_id, username: post.username, display_name: post.display_name, avatar_path: post.avatar_path };
   const own = post.author_id === profile.id;
   async function toggle(kind) {
     if (pending) return;

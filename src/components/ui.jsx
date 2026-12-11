@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { supabase } from '../lib';
 
 const paths = {
   home: ['m3 10 9-7 9 7','M5 9v12h5v-7h4v7h5V9'],
@@ -51,11 +52,15 @@ export function Brand({ small = false }) {
 }
 
 export function Avatar({ profile, size = 'medium' }) {
+  const [failedPath, setFailedPath] = useState(null);
+  const path = profile?.avatar_path;
   const name = profile?.display_name || profile?.username || 'You';
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   const hue = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
   return <span className={`avatar avatar-${size}`} style={{ '--avatar-hue': hue }} aria-label={name}>
-    <span aria-hidden="true">{initials}</span>
+    {path && path !== failedPath
+      ? <img src={supabase.storage.from('blogdex-avatars').getPublicUrl(path).data.publicUrl} alt="" loading="lazy" onError={() => setFailedPath(path)} />
+      : <span aria-hidden="true">{initials}</span>}
   </span>;
 }
 

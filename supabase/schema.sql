@@ -19,6 +19,7 @@ create table if not exists public.blogdex_admin (
   slot boolean primary key default true check (slot = true),
   user_id uuid not null unique references public.blogdex_profiles(id) on delete cascade
 );
+alter table public.blogdex_profiles add column if not exists avatar_path text;
 
 create or replace function public.blogdex_is_admin()
 returns boolean language sql stable security definer set search_path = ''
@@ -135,6 +136,13 @@ revoke all on public.blogdex_profiles, public.blogdex_admin, public.blogdex_post
 grant select on public.blogdex_profiles, public.blogdex_posts to anon, authenticated;
 grant insert (id, username, display_name, bio, location, website) on public.blogdex_profiles to authenticated;
 grant update (username, display_name, bio, location, website) on public.blogdex_profiles to authenticated;
+do $$
+begin
+  if exists (select 1 from pg_trigger where tgrelid = 'public.blogdex_profiles'::regclass and tgname = 'blogdex_avatar_validation') then
+    grant update (avatar_path) on public.blogdex_profiles to authenticated;
+  end if;
+end;
+$$;
 grant insert (id, author_id, body, image_path) on public.blogdex_posts to authenticated;
 grant update (body, image_path) on public.blogdex_posts to authenticated;
 grant delete on public.blogdex_posts to authenticated;
@@ -331,16 +339,17 @@ select p.id, p.author_id, p.body, p.created_at, p.updated_at, p.removed_at, a.us
   exists(select 1 from public.blogdex_likes l where l.post_id = p.id and l.user_id = auth.uid()) as liked,
   exists(select 1 from public.blogdex_bookmarks b where b.post_id = p.id and b.user_id = auth.uid()) as bookmarked,
   to_tsvector('simple', p.body || ' ' || a.username || ' ' || a.display_name) as search_document,
-  p.image_path
+  p.image_path, a.avatar_path
 from public.blogdex_posts p join public.blogdex_profiles a on a.id = p.author_id
 where p.removed_at is null and not a.is_suspended;
 
 create or replace view public.blogdex_people with (security_invoker = true) as
-select a.*,
+select a.id, a.username, a.display_name, a.bio, a.location, a.website, a.is_suspended, a.created_at,
   (select count(*) from public.blogdex_posts p where p.author_id = a.id and p.removed_at is null) as post_count,
   (select count(*) from public.blogdex_follows f where f.following_id = a.id) as follower_count,
   (select count(*) from public.blogdex_follows f where f.follower_id = a.id) as following_count,
-  to_tsvector('simple', a.username || ' ' || a.display_name || ' ' || a.bio) as search_document
+  to_tsvector('simple', a.username || ' ' || a.display_name || ' ' || a.bio) as search_document,
+  a.avatar_path
 from public.blogdex_profiles a;
 
 create or replace view public.blogdex_trending with (security_invoker = true) as

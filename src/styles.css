@@ -89,6 +89,7 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .eyebrow { color: var(--muted); font-size: 9px; letter-spacing: 1.7px; font-weight: 650; line-height: 1.5; }
 .avatar { display: inline-flex; justify-content: center; align-items: center; flex-shrink: 0; position: relative; overflow: hidden; border-radius: 50%; width: 42px; height: 42px; background: hsl(var(--avatar-hue) 35% 30%); color: hsl(var(--avatar-hue) 55% 91%); font-family: 'Manrope', sans-serif; font-size: 13px; font-weight: 750; border: 1px solid #ffffff0c; }
 .avatar-small { width: 35px; height: 35px; font-size: 11px; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar-large { width: 91px; height: 91px; font-size: 27px; border: 5px solid var(--panel); }
 .loading { padding: 54px 20px; display: flex; flex-direction: column; align-items: center; gap: 15px; color: var(--muted); font-size: 12px; }
 .loading svg { color: var(--accent); }
@@ -423,11 +424,15 @@ kbd { font: inherit; font-size: 9px; color: var(--muted); background: var(--pane
 .dm-message p { padding: 10px 12px; margin: 0; border-radius: 12px; background: var(--input); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dm-own { margin-left: auto; }
 .dm-own p { background: var(--active); }
-.dm-message-info { color: var(--secondary); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 11px; padding: 4px 2px 0; }
+.dm-message-info { color: var(--secondary); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 11px; padding: 4px 2px 0; }
 .dm-message-info button { min-height: 26px; }
 .dm-compose { padding: 14px; border-top: 1px solid var(--border); gap: 10px; }
 .dm-compose button { align-self: flex-end; }
 .dm-report-reason { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+.dm-select-message { display: flex; gap: 6px; align-items: center; font-size: 11px; margin-bottom: 5px; }
+.dm-select-message input { width: auto; }
+.dm-reply { margin: 0 0 4px; padding: 4px 8px; border-inline-start: 2px solid var(--accent); color: var(--secondary); font-size: 12px; overflow-wrap: anywhere; max-height: 3.5em; overflow: hidden; }
 .notification-row { display: flex; align-items: center; gap: 13px; padding: 19px; border-bottom: 1px solid var(--soft-border); }
 .notification-row:last-child { border-bottom: 0; }
 .notification-row.unread { background: var(--accent-soft); }
