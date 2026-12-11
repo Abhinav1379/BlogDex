@@ -26,6 +26,16 @@ Open your Supabase project → SQL Editor → New query. Paste and run. This cre
 
 For a brand new Supabase project, run `supabase/schema.sql` first, then `supabase/images.sql`. Existing accounts and data cannot be restored by running SQL if you deleted the previous project. Create accounts again or restore your backup.
 
+## Encrypted direct messages
+
+Run [supabase/messages.sql](supabase/messages.sql) in the Supabase SQL Editor after `schema.sql`, then deploy the updated app over HTTPS. Messages has Inbox, Following, Search people, and Blocked views. Every send requires the sender to follow the recipient. Both accounts must enable messaging, and either account can block the other.
+
+The browser encrypts message text using Web Crypto (P-256 ECDH, HKDF-SHA-256, and AES-256-GCM). It stores the private key locally as a non-exportable key. Supabase stores public keys, encrypted recovery backups, ciphertext, and delivery metadata such as participants and timestamps. Users can restore their key on another browser with their recovery code. Keep the code in a password manager. If all unlocked browsers and the code are lost, the message history is inaccessible.
+
+The conversation shield shows a safety code both participants can compare through a trusted channel. The current design uses long-lived account keys and has no forward secrecy or key rotation. It relies on trusted application code delivered to the browser. The report form sends the details the user enters to the admin's **Message reports** queue.
+
+Run `node scripts/check-dm-crypto.mjs` and `npm run build`. Before public rollout, verify the messaging migration and live delivery on a staging Supabase project with two participating accounts and a third account that cannot access the history. Have the browser encryption and key handling independently reviewed before making public security claims.
+
 ## Supabase connection
 
 Local `.env` already contains:

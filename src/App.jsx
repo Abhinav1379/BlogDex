@@ -8,6 +8,7 @@ import Auth, { ProfileSetup } from './pages/Auth';
 import FeedPage, { Feed } from './pages/Feed';
 import Profile from './pages/Profile';
 import Notifications from './pages/Notifications';
+import Messages from './pages/Messages';
 import Admin from './pages/Admin';
 import { initializeAuth } from '../shared/auth.mjs';
 
@@ -17,6 +18,8 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [following, setFollowing] = useState(new Set());
   const [unread, setUnread] = useState(0);
+  const [dmUnread, setDmUnread] = useState(0);
+  const [dmVersion, setDmVersion] = useState(0);
   const [version, setVersion] = useState(0);
   const [bootstrapError, setBootstrapError] = useState('');
   const [compose, setCompose] = useState(false);
@@ -26,6 +29,7 @@ export default function App() {
   const toastTimer = useRef(null);
   const startupAuth = useRef(null);
   const refresh = useCallback(() => setVersion(value => value + 1), []);
+  const refreshDms = useCallback(() => setDmVersion(value => value + 1), []);
   const notify = useCallback((message, type = 'success') => {
     clearTimeout(toastTimer.current); setToast({ message, type });
     toastTimer.current = setTimeout(() => setToast(null), 5000);
@@ -54,6 +58,36 @@ export default function App() {
     return () => { cancelled = true; subscription.unsubscribe(); clearTimeout(toastTimer.current); };
   }, [notify]);
   const userId = session?.user?.id;
+  const dmUserId = profile?.id === userId && !profile?.is_suspended ? userId : null;
+  useEffect(() => {
+    if (!dmUserId) { setDmUnread(0); return; }
+    let cancelled = false;
+    supabase.rpc('blogdex_dm_unread').then(({ data, error }) => {
+      if (!cancelled && !error) setDmUnread(Number(data));
+    });
+    return () => { cancelled = true; };
+  }, [dmUserId, dmVersion]);
+  useEffect(() => {
+    if (!dmUserId) return;
+    const channel = supabase.channel(`blogdex-dms-${dmUserId}`);
+    const watch = (table, event, column) => channel.on('postgres_changes',
+      { schema: 'public', table, event, filter: `${column}=eq.${dmUserId}` }, refreshDms);
+    watch('blogdex_messages', 'INSERT', 'sender_id');
+    watch('blogdex_messages', 'INSERT', 'recipient_id');
+    watch('blogdex_dm_reads', 'INSERT', 'reader_id');
+    watch('blogdex_dm_reads', 'UPDATE', 'reader_id');
+    channel.subscribe(status => { if (status === 'SUBSCRIBED') refreshDms(); });
+    const sync = () => { if (document.visibilityState === 'visible') refreshDms(); };
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('focus', sync);
+    const interval = setInterval(sync, 30_000);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('focus', sync);
+      supabase.removeChannel(channel);
+    };
+  }, [dmUserId, refreshDms]);
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
@@ -103,7 +137,7 @@ export default function App() {
       notify(friendlyError(error), 'error');
     }
   }
-  const value = { session, profile, isAdmin, following, unread, version, refresh, notify, toggleFollow, openCompose: () => setCompose(true), signOut, theme, toggleTheme };
+  const value = { session, profile, isAdmin, following, unread, version, refresh, dmUnread, dmVersion, refreshDms, notify, toggleFollow, openCompose: () => setCompose(true), signOut, theme, toggleTheme };
   let content;
   if (session === undefined) content = <div className="splash"><Brand /><Spinner label="A little connection is on its way…" /></div>;
   else if (!session) content = <Auth theme={theme} toggleTheme={toggleTheme} />;
@@ -124,12 +158,12 @@ function Shell({ bootstrapError }) {
     const close = event => { if (event.key === 'Escape') setSidebarOpen(false); };
     document.addEventListener('keydown', close); return () => document.removeEventListener('keydown', close);
   }, []);
-  return <div className="app-shell"><a href="#main-content" className="skip-link">Skip to content</a>{sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}<Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} /><div className="app-body"><Header onMenu={() => setSidebarOpen(value => !value)} /><div className="content-layout"><main id="main-content" className="main-wrap"><ErrorBox message={bootstrapError} onRetry={refresh} /><Routes><Route path="/" element={<FeedPage />} /><Route path="/following" element={<FeedPage />} /><Route path="/explore" element={<FeedPage />} /><Route path="/collections" element={<FeedPage />} /><Route path="/notifications" element={<Notifications />} /><Route path="/profile/:username" element={<Profile />} /><Route path="/profile" element={<Navigate to={`/profile/${profile.username}`} replace />} /><Route path="/post/:id" element={<SinglePost />} /><Route path="/admin" element={isAdmin ? <Admin /> : <Navigate to="/" replace />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes><footer className="feed-footer">A little less noise. A little more connection.<span>BlogDex</span></footer></main><CommunityPanels /></div></div><MobileNav /></div>;
+  return <div className="app-shell"><a href="#main-content" className="skip-link">Skip to content</a>{sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}<Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} /><div className="app-body"><Header onMenu={() => setSidebarOpen(value => !value)} /><div className="content-layout"><main id="main-content" className="main-wrap"><ErrorBox message={bootstrapError} onRetry={refresh} /><Routes><Route path="/" element={<FeedPage />} /><Route path="/following" element={<FeedPage />} /><Route path="/explore" element={<FeedPage />} /><Route path="/collections" element={<FeedPage />} /><Route path="/notifications" element={<Notifications />} /><Route path="/messages/:peerId?" element={<Messages key={profile.id} />} /><Route path="/profile/:username" element={<Profile />} /><Route path="/profile" element={<Navigate to={`/profile/${profile.username}`} replace />} /><Route path="/post/:id" element={<SinglePost />} /><Route path="/admin" element={isAdmin ? <Admin /> : <Navigate to="/" replace />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes><footer className="feed-footer">A little less noise. A little more connection.<span>BlogDex</span></footer></main><CommunityPanels /></div></div><MobileNav /></div>;
 }
 
 function Sidebar({ open, onClose }) {
   const { profile, isAdmin, openCompose, signOut, theme, toggleTheme } = useApp();
-  return <aside className={`sidebar ${open ? 'sidebar-open' : ''}`} aria-label="Main navigation"><div className="sidebar-brand"><Brand /><button className="icon-button mobile-only" onClick={onClose} aria-label="Close navigation"><Icon name="x" /></button></div><span className="brand-tagline">A thought. A moment. A connection.</span><Link className="sidebar-profile" to={`/profile/${profile.username}`}><Avatar profile={profile} /><div><strong>{profile.display_name}</strong><span>@{profile.username}</span></div><Icon name="chevron" size={15} /></Link><button className="button primary new-post-button" onClick={() => { onClose(); openCompose(); }}><Icon name="plus" size={20} /> Create a post</button><span className="nav-label">YOUR SPACE</span><nav className="sidebar-nav"><NavLink to="/" end><Icon name="home" /><span>Home</span></NavLink><NavLink to="/explore"><Icon name="search" /><span>Explore</span></NavLink><NavLink to="/collections"><Icon name="bookmark" /><span>Collections</span></NavLink><NavLink to="/notifications"><Icon name="bell" /><span>Notifications</span></NavLink><NavLink to={`/profile/${profile.username}`}><Icon name="user" /><span>My profile</span></NavLink>{isAdmin && <NavLink className="admin-nav" to="/admin"><Icon name="shield" /><span>Admin desk</span><i /></NavLink>}</nav><div className="sidebar-bottom"><div className="theme-switch"><Icon name={theme === 'dark' ? 'moon' : 'sun'} size={18} /><span>{theme === 'dark' ? 'Dark' : 'Light'} mode</span><button role="switch" aria-checked={theme === 'dark'} aria-label="Dark mode" onClick={toggleTheme}><i /></button></div><button className="logout-button" onClick={signOut}><Icon name="logout" size={18} />Log out</button><div className="sidebar-footer"><span className="little-dot" /> Small thoughts, infinite possibilities.<span>© {new Date().getFullYear()} BlogDex</span></div></div></aside>;
+  return <aside className={`sidebar ${open ? 'sidebar-open' : ''}`} aria-label="Main navigation"><div className="sidebar-brand"><Brand /><button className="icon-button mobile-only" onClick={onClose} aria-label="Close navigation"><Icon name="x" /></button></div><span className="brand-tagline">A thought. A moment. A connection.</span><Link className="sidebar-profile" to={`/profile/${profile.username}`}><Avatar profile={profile} /><div><strong>{profile.display_name}</strong><span>@{profile.username}</span></div><Icon name="chevron" size={15} /></Link><button className="button primary new-post-button" onClick={() => { onClose(); openCompose(); }}><Icon name="plus" size={20} /> Create a post</button><span className="nav-label">YOUR SPACE</span><nav className="sidebar-nav"><NavLink to="/" end><Icon name="home" /><span>Home</span></NavLink><NavLink to="/explore"><Icon name="search" /><span>Explore</span></NavLink><NavLink to="/collections"><Icon name="bookmark" /><span>Collections</span></NavLink><MessagesLink /><NavLink to="/notifications"><Icon name="bell" /><span>Notifications</span></NavLink><NavLink to={`/profile/${profile.username}`}><Icon name="user" /><span>My profile</span></NavLink>{isAdmin && <NavLink className="admin-nav" to="/admin"><Icon name="shield" /><span>Admin desk</span><i /></NavLink>}</nav><div className="sidebar-bottom"><div className="theme-switch"><Icon name={theme === 'dark' ? 'moon' : 'sun'} size={18} /><span>{theme === 'dark' ? 'Dark' : 'Light'} mode</span><button role="switch" aria-checked={theme === 'dark'} aria-label="Dark mode" onClick={toggleTheme}><i /></button></div><button className="logout-button" onClick={signOut}><Icon name="logout" size={18} />Log out</button><div className="sidebar-footer"><span className="little-dot" /> Small thoughts, infinite possibilities.<span>© {new Date().getFullYear()} BlogDex</span></div></div></aside>;
 }
 
 function Header({ onMenu }) {
@@ -170,9 +204,17 @@ function CommunityPanels() {
   return <aside className="right-column" aria-label="Discover the community"><ErrorBox message={error} /><section className="side-card trending-card"><div className="side-card-heading"><h2><span className="fire-icon"><Icon name="fire" size={18} /></span>Trending topics</h2><span className="mini-badge">THIS WEEK</span></div>{trends.length ? <div className="trending-list">{trends.map((trend, index) => <Link to={`/explore?q=${encodeURIComponent(trend.tag)}`} key={trend.tag}><span className="trend-rank">{String(index + 1).padStart(2, '0')}</span><strong>#{trend.tag}</strong><span>{compact(trend.post_count)} {Number(trend.post_count) === 1 ? 'post' : 'posts'}</span></Link>)}</div> : <div className="side-empty"><Icon name="fire" size={26} /><p>A conversation starts with a spark.</p><span>Use #hashtags in your posts to get a topic going.</span></div>}<Link className="side-more" to="/explore">Explore topics<Icon name="arrow" size={15} /></Link></section><section className="side-card"><div className="side-card-heading"><h2><Icon name="users" size={18} />People to follow</h2></div>{people.length ? <div className="suggested-list">{people.map(person => <div className="suggested-user" key={person.id}><Link to={`/profile/${person.username}`}><Avatar profile={person} size="small" /></Link><Link className="suggested-info" to={`/profile/${person.username}`}><strong>{person.display_name}</strong><span>@{person.username}</span><p>{person.bio || 'New to BlogDex'}</p></Link><button className="follow-button" disabled={!!busy} onClick={() => follow(person.id)}>{busy === person.id ? '…' : 'Follow'}</button></div>)}</div> : <div className="side-empty"><Icon name="users" size={27} /><p>Good company is on its way.</p><span>New people to follow will appear as the community grows.</span></div>}<Link className="side-more" to="/explore">Find your people<Icon name="arrow" size={15} /></Link></section><section className="community-note"><span className="note-spark">✦</span><h3>Small posts.<br />Big possibilities.</h3><p>Share something that made you think, smile, or see things a little differently.</p><span className="note-signature">That’s the BlogDex way.</span></section><div className="right-footer"><Link to="/explore">Explore</Link><Link to={`/profile/${profile.username}`}>Your profile</Link><span>© {new Date().getFullYear()} BlogDex</span></div></aside>;
 }
 
+function MessagesLink({ mobile }) {
+  const { dmUnread } = useApp();
+  return <NavLink className={mobile ? 'notification-button' : undefined} to="/messages" aria-label={`Messages, ${dmUnread} unread`}>
+    <Icon name="message" />{!mobile && <span>Messages</span>}
+    {dmUnread > 0 && (mobile ? <i /> : <span className="count-badge">{compact(dmUnread)}</span>)}
+  </NavLink>;
+}
+
 function MobileNav() {
   const { profile, openCompose, unread } = useApp();
-  return <nav className="mobile-nav" aria-label="Mobile navigation"><NavLink to="/" end aria-label="Home"><Icon name="home" /></NavLink><NavLink to="/explore" aria-label="Explore"><Icon name="search" /></NavLink><button className="mobile-compose" onClick={openCompose} aria-label="Create post"><Icon name="plus" size={25} /></button><NavLink className="notification-button" to="/notifications" aria-label="Notifications"><Icon name="bell" />{unread > 0 && <i />}</NavLink><NavLink to={`/profile/${profile.username}`} aria-label="My profile"><Icon name="user" /></NavLink></nav>;
+  return <nav className="mobile-nav" aria-label="Mobile navigation"><NavLink to="/" end aria-label="Home"><Icon name="home" /></NavLink><NavLink to="/explore" aria-label="Explore"><Icon name="search" /></NavLink><button className="mobile-compose" onClick={openCompose} aria-label="Create post"><Icon name="plus" size={25} /></button><MessagesLink mobile /><NavLink className="notification-button" to="/notifications" aria-label="Notifications"><Icon name="bell" />{unread > 0 && <i />}</NavLink><NavLink to={`/profile/${profile.username}`} aria-label="My profile"><Icon name="user" /></NavLink></nav>;
 }
 
 function SinglePost() {
