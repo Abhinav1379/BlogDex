@@ -35,7 +35,7 @@ for (const [i,id] of [admin,alice,bob,carol,mod,noEmail].entries()) {
 }
 const legacy = (await q("insert into blogdex_posts(author_id,body) values ($1,'legacy campus private') returning id",[alice]))[0].id;
 await q('insert into blogdex_admin (user_id) values ($1)',[admin]);
-for (let round=0;round<2;round++) for (const n of ['campus-1','campus-2','campus-3','campus-4']) await exec(sqlFile(n));
+for (let round=0;round<2;round++) for (const n of ['campus-1','campus-2','campus-3','campus-4','campus-5']) await exec(sqlFile(n));
 await who(null);
 await assert.rejects(q('select * from blogdex_posts'),/permission denied/);
 await assert.rejects(q('select * from blogdex_profiles'),/permission denied/);
@@ -226,6 +226,19 @@ await who(pending);
 assert.equal((await q("select name from blogdex_universities where name = 'Demo University'")).length, 1);
 await q('select blogdex_verify_campus($1)', [demo.demo_invite_code]);
 assert.equal((await q('select university_name from blogdex_membership_info()'))[0].university_name, 'Demo University');
+await exec('reset role');
+const demoGuest = crypto.randomUUID();
+await q("insert into auth.users(id,email,email_confirmed_at) values($1,'guest@example.test',now())", [demoGuest]);
+await q("insert into blogdex_profiles(id,username,display_name) values($1,'demo_guest','Demo Guest')", [demoGuest]);
+await q("update blogdex_campus_invites set expires_at=now()-interval '1 second' where code_hash=sha256(convert_to($1,'UTF8'))", [secondDemo.demo_invite_code]);
+await who(demoGuest);
+await assert.rejects(q('select blogdex_verify_campus($1)', [secondDemo.demo_invite_code]), /Invalid or expired/);
+await q('select blogdex_verify_campus($1)', [demo.demo_invite_code]);
+assert.equal((await q('select university_name from blogdex_membership_info()'))[0].university_name, 'Demo University');
+await exec('reset role');
+await q("update auth.users set email='new-guest@example.test' where id=$1", [demoGuest]);
+await who(demoGuest);
+await assert.rejects(q('select blogdex_verify_campus($1)', [demo.demo_invite_code]), /already been used by your account/);
 await who(null);
 assert.equal((await q('select * from storage.objects')).length,0);
 await assert.rejects(q('select * from blogdex_feed'),/permission denied/);

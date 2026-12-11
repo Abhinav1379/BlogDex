@@ -8,8 +8,9 @@ Apply and verify in a **local or test Supabase project** first. Each Campus Conn
 
 | Starting point | Run in order |
 | --- | --- |
-| Existing BlogDex with the current image, avatar, and messaging schema | `supabase/campus-1.sql` → `supabase/campus-2.sql` → `supabase/campus-3.sql` → `supabase/campus-4.sql` |
-| Fresh test project | `supabase/schema.sql` → `supabase/images.sql` → `supabase/avatars.sql` → `supabase/messages.sql` → the four Campus Connect migrations above |
+| Existing BlogDex with the current image, avatar, and messaging schema | `supabase/campus-1.sql` → `supabase/campus-2.sql` → `supabase/campus-3.sql` → `supabase/campus-4.sql` → `supabase/campus-5.sql` |
+| Fresh test project | `supabase/schema.sql` → `supabase/images.sql` → `supabase/avatars.sql` → `supabase/messages.sql` → the Campus Connect migrations above |
+| Campus Connect with migrations 1–4 already applied | `supabase/campus-5.sql` |
 
 If an existing project lacks one of the base features, apply its current base file **before** `campus-1.sql`. Stop if a migration reports an error. Campus migrations can be reapplied in order. The base setup scripts stop after Campus Connect is installed. Do not run archived copies of those scripts against the upgraded database.
 
@@ -33,7 +34,7 @@ join public.blogdex_profiles p on p.id = a.user_id;
 
 ### Demo code
 
-After the campus migrations, run `supabase/demo-invite.sql` in a **local or test project**. It adds **Demo University** and returns a fresh `demo_invite_code`. Enter it on **Verify your campus** with a confirmed test account that has not joined a campus. It works once, expires after seven days, and needs no domain or manual approval. Run the script again for a second code.
+After applying `supabase/campus-5.sql`, run `supabase/demo-invite.sql` in a **local or test project**. It adds **Demo University** and returns a fresh `demo_invite_code`. Share that same code with your testers. Each can enter it under **Campus invite or coupon code** on **Verify your campus** with a confirmed test account that has not joined a campus. It works once per account for seven days and needs no domain or manual approval. Previously issued codes are still single use, so generate a new code to share.
 
 ## How it works
 

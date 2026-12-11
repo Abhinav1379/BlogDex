@@ -60,8 +60,8 @@ export function VerifyCampus({ error: bootstrapError }) {
         <button className="button secondary" disabled={busy}>Change login email</button>
       </form>
       <form className="form-stack" onSubmit={event => submit(event, 'invite')}>
-        <label>Campus invite code<input name="code" autoComplete="off" spellCheck={false} required /></label>
-        <small>Use one code per account. Confirm your login email before redeeming it.</small>
+        <label>Campus invite or coupon code<input name="code" autoComplete="off" spellCheck={false} required /></label>
+        <small>Confirm your login email before using a code. Shared coupons work once per account until they expire.</small>
         <button className="button secondary" disabled={busy}>Use invite</button>
       </form>
       {membership?.request_status === 'pending' ? <p role="status">Your campus request is pending.</p> :
