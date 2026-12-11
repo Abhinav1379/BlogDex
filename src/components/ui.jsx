@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase } from '../lib';
+import { usePrivateImage } from '../usePrivateImage';
 
 const paths = {
   home: ['m3 10 9-7 9 7','M5 9v12h5v-7h4v7h5V9'],
@@ -48,18 +48,18 @@ export function Icon({ name, size = 20, className = '', ...props }) {
 }
 
 export function Brand({ small = false }) {
-  return <Link className={`brand ${small ? 'small' : ''}`} to="/" aria-label="BlogDex home"><img src="/brand-logo.svg" alt="BlogDex" width="554" height="160" /></Link>;
+  return <Link className={`brand campus-wordmark ${small ? 'small' : ''}`} to="/" aria-label="Campus Connect home"><Icon name="users" /> Campus Connect</Link>;
 }
 
 export function Avatar({ profile, size = 'medium' }) {
-  const [failedPath, setFailedPath] = useState(null);
   const path = profile?.avatar_path;
+  const { url } = usePrivateImage('blogdex-avatars', path);
   const name = profile?.display_name || profile?.username || 'You';
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   const hue = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
   return <span className={`avatar avatar-${size}`} style={{ '--avatar-hue': hue }} aria-label={name}>
-    {path && path !== failedPath
-      ? <img src={supabase.storage.from('blogdex-avatars').getPublicUrl(path).data.publicUrl} alt="" loading="lazy" onError={() => setFailedPath(path)} />
+    {url
+      ? <img src={url} alt="" loading="lazy" />
       : <span aria-hidden="true">{initials}</span>}
   </span>;
 }

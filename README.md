@@ -1,79 +1,57 @@
-# BlogDex setup / restore connection
+﻿# Campus Connect
 
-## Announcements and free translations
+Campus Connect is a verified university community with private campus feeds and an inter-university feed. This branch retains the existing `blogdex_` database objects, storage bucket names, auth storage, and messaging keys.
 
-Anyone can include `#announcement` in a post to display an Announcement badge (case insensitive, exact hashtag). This is a user-applied label, not an admin verification badge. No database migration is needed.
+## SQL run order
 
-Every post has a Translate control with 80+ source/target language choices, including Hindi, Tamil, Telugu, Malayalam, Kannada, Marathi, Bengali, Gujarati, Punjabi, Urdu, and major world languages. Choose the actual original language before translating. The original text stays visible and unchanged; translations appear separately with right-to-left script support.
+Apply and verify in a **local or test Supabase project** first. Each Campus Connect migration is transactional. Run the files in the listed order, one per SQL Editor query.
 
-Translation uses the free MyMemory API directly from the browser: no key, paid subscription, new Supabase tables, or server configuration. Supported pairs and translation quality vary by provider; not every offered pair is guaranteed. Text is sent to MyMemory only when the reader clicks Translate. It is not submitted through MyMemory's contribution endpoint.
+| Starting point | Run in order |
+| --- | --- |
+| Existing BlogDex with the current image, avatar, and messaging schema | `supabase/campus-1.sql` → `supabase/campus-2.sql` → `supabase/campus-3.sql` → `supabase/campus-4.sql` |
+| Fresh test project | `supabase/schema.sql` → `supabase/images.sql` → `supabase/avatars.sql` → `supabase/messages.sql` → the four Campus Connect migrations above |
 
-MyMemory limits anonymous free usage to 5,000 characters/day and each request to 500 UTF-8 bytes. Long posts are split into smaller segments; results are cached in memory for this tab. Exceeding the free quota shows an error; there is no paid fallback. Chunking may reduce sentence context. See [API specifications](https://mymemory.translated.net/doc/spec.php) and [usage limits](https://mymemory.translated.net/doc/usagelimits.php).
+If an existing project lacks one of the base features, apply its current base file **before** `campus-1.sql`. Stop if a migration reports an error. Campus migrations can be reapplied in order. The base setup scripts stop after Campus Connect is installed. Do not run archived copies of those scripts against the upgraded database.
 
-Deploy with `npx vercel --prod`. Local development works with the same browser API calls. Check with `node scripts/check-translation.mjs` and `npm run build`.
+The single existing administrator becomes super admin. On a fresh test project only, create and confirm a test admin account, complete the profile, then assign the single admin role with `supabase/setup-admin.sql`. The super admin can open the Campus desk before campus verification to create universities and record exact allowed email domains. Configure Supabase Auth to require ownership confirmation for account emails in the test project before testing domain-based verification.
 
-BlogDex supports text posts with one optional JPG, PNG, or WebP image (up to 5 MB). Videos are disabled. Posts still require a text caption.
+## How it works
 
-## Profile pictures
+- **Verification.** The current confirmed Auth email is matched to an exact domain. Existing users can use that email, confirm an updated college login email, redeem a single-use invite valid for seven days, or request approval. A valid invite verifies immediately. Campus moderators review requests for their campus. Requests accept a short text explanation. Moderators should verify through their campus process without collecting ID documents in the app. If the verified account email changes, the user must verify again. Memberships stay tied to their original campus. Legacy posts stay hidden until the author's campus is verified, then become campus-only.
+- **Feeds.** My Campus shows local posts and approved promotions. Inter-Uni shows posts shared with all universities. Following includes people and clubs you follow, subject to audience rules. Verified users can browse profiles, follow, and DM across universities. The sender must follow the recipient and the existing blocking rules still apply.
+- **Moderation.** The super admin assigns campus moderator and organiser roles. Moderators handle their own campus's posts and approvals. An inter-university post is moderated by its author's campus. Promotions require approval from the receiving campus's moderator. DM reports remain in the super admin's desk. Structured entries use the existing post report flow.
+- **Campus resources.** Events use a monthly calendar, RSVP counts for your campus, and opt-in deadline reminders in Notifications during the final 24 hours. Verified clubs can post announcements. Event teams accept or decline join requests. Gig filters cover skills, work mode, and minimum pay in the selected currency. Pay-to-apply solicitations are prohibited and reportable. Skill profiles are self-reported.
+- **Blogs and challenges.** Blogs support 20,000 characters, a cover image, and private drafts. The super admin can open one writing and one coding challenge per UTC month. Students submit plain text. Campus moderators score entries from their campus after submissions close. The leaderboard totals campus scores for each monthly challenge. No submitted code is executed.
+- **Check-in and utilities.** An event owner or campus moderator can generate a check-in QR code from one hour before the event until twelve hours after it starts. Codes expire after ten minutes and can be typed if camera or QR scanning is unavailable. Attendees can print or save their certificate as PDF. A displayed QR code can be shared, so it is not proof of physical presence. Campus utilities include lost and found, notes and resource links, senior Q&A via comments, and book resale.
+- **Images and translation.** Profile pictures and post attachments use authenticated downloads. JPG, PNG and WebP are supported up to 5 MB. MyMemory translates posts and DMs only when requested. Translating a DM shares the selected message text with MyMemory. [MyMemory privacy terms](https://mymemory.translated.net/terms-and-conditions)
+- **Updates.** Active community screens poll every 20 seconds and active DMs every eight seconds, with immediate refresh after your own actions and on window focus. The private tables were removed from Supabase Postgres Changes because its DELETE events do not enforce RLS. [Supabase Realtime documentation](https://supabase.com/docs/guides/realtime/postgres-changes)
 
-Run [supabase/avatars.sql](supabase/avatars.sql) after `schema.sql`. In **Edit profile**, choose a JPG, PNG, or WebP file up to 5 MB and save. Profile pictures are public. Profiles without a picture display initials.
+## Local checks
 
-## Existing project: enable images
-
-In PowerShell inside this folder:
-
-```powershell
-Get-Content -Raw .\supabase\images.sql | Set-Clipboard
-```
-
-Open your Supabase project → SQL Editor → New query. Paste and run. This creates the private `blogdex-images` bucket, adds the image column, and sets upload/read/delete permissions. Existing text and accounts are preserved. Do not rerun `remove-media.sql` after enabling images.
-
-For a brand new Supabase project, run `supabase/schema.sql` first, then `supabase/images.sql`. Existing accounts and data cannot be restored by running SQL if you deleted the previous project. Create accounts again or restore your backup.
-
-## Encrypted direct messages
-
-Run [supabase/messages.sql](supabase/messages.sql) in the Supabase SQL Editor after `schema.sql`, then deploy the updated app over HTTPS. Messages has Inbox, Following, Search people, and Blocked views. Every send requires the sender to follow the recipient. Both accounts must enable messaging, and either account can block the other.
-
-Reapply `messages.sql` for message actions. **Select messages** offers copy, forwarding, and deletion, plus reply when one message is selected. You can delete your own messages for everyone or hide messages from your inbox. **Clear conversation** clears the existing history on your side. **Enter to send** is enabled by default with Shift+Enter for a new line. DM translation uses MyMemory. Clicking **Send to MyMemory and translate** shares the selected message text with MyMemory.
-
-The browser encrypts message text using Web Crypto (P-256 ECDH, HKDF-SHA-256, and AES-256-GCM). It stores the private key locally as a non-exportable key. Supabase stores public keys, encrypted recovery backups, ciphertext, and delivery metadata such as participants and timestamps. Users can restore their key on another browser with their recovery code. Keep the code in a password manager. If all unlocked browsers and the code are lost, the message history is inaccessible.
-
-The conversation shield shows a safety code both participants can compare through a trusted channel. The current design uses long-lived account keys and has no forward secrecy or key rotation. It relies on trusted application code delivered to the browser. The report form sends the details the user enters to the admin's **Message reports** queue.
-
-Run `node scripts/check-dm-crypto.mjs` and `npm run build`. Before public rollout, verify the messaging migration and live delivery on a staging Supabase project with two participating accounts and a third account that cannot access the history. Have the browser encryption and key handling independently reviewed before making public security claims.
-
-## Supabase connection
-
-Local `.env` already contains:
-
-```dotenv
-VITE_SUPABASE_URL=
-VITE_SUPABASE_PUBLISHABLE_KEY=
-```
-
-If removed, add both variables in Vercel → blogdex → Settings → Environment Variables, for Production (and Preview/Development if needed). No separate Vercel Supabase integration is required. If the Supabase project was deleted, replace both values locally and on Vercel with the new project's URL and publishable key. If paused, resume it in Supabase Dashboard.
-
-Then deploy the updated app and environment:
+Use Node 24. Supply only the **test** project's URL and publishable key in your local environment as `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Use `npm run dev` for the local app.
 
 ```powershell
-npx vercel --prod
-```
-
-If you unlinked Vercel locally, first run `npx vercel link` and choose the existing lowercase `blogdex` project.
-
-## Email confirmation
-
-Supabase → Authentication → URL Configuration:
-- Site URL: `https://blogdex.vercel.app`
-- Redirect URLs: `https://blogdex.vercel.app/**` (and `http://localhost:5173/**` for local development).
-
-The confirmation email template should link to `{{ .ConfirmationURL }}`. Expired or already used links require a fresh email: enter your email on the login screen and click **Need a new confirmation link?**. Try logging in first if you may already have confirmed.
-
-## Checks
-
-```powershell
-node scripts/check-images.mjs
 npm run build
+node scripts/check-images.mjs
+node scripts/check-translation.mjs
+node scripts/check-dm-crypto.mjs
+node scripts/check-campus.mjs <path-to-an-existing-PGlite-dist/index.js>
 ```
 
-Images use one-hour signed links. An already issued link can remain usable until it expires after moderation. Live database policies and email delivery must be checked on your Supabase project.
+The last check creates an isolated, in-memory PostgreSQL instance with test doubles for Supabase Auth and Storage. It exercises the actual SQL migrations twice, policy checks, both verification paths, moderation, and content workflows. It does not contact Supabase. No test engine is added to the app dependencies.
+
+### Staging checks for Supabase behavior
+
+1. Create two universities and verified users at both, including a moderator in each. Add an unverified user and open an incognito window. Try direct post and profile URLs before and after verification. Verify an expiring invite works once and a manual request is reviewable only by the permitted campus.
+2. As a student in university A, create a campus post with an image and comment, and an all-university post. In university B, test the same content through the feed, search, trending, profile, direct URL, comments, and the authenticated Storage API. In a test owner session, seed a foreign bookmark and notification referencing a campus post and verify university B cannot retrieve their rows or content. Verify anonymous and unverified Storage requests fail. Check previously issued signed links at their expiry and allow for CDN cache lifetimes.
+3. Follow and send an encrypted DM across campuses. Try with a suspended or unverified recipient and with a block in either direction. Check that a campus moderator cannot open the DM report queue or moderate the other campus's posts.
+4. Exercise event registration and reminders, cross-campus promotion approve and decline, team join requests, gig reporting, blog draft privacy, coding submission text and scoring, check-in QR scanning and expiration, and certificate printing. Check both mobile and desktop layouts.
+
+## Backup and rollback
+
+1. Before an upgrade, take a restorable database snapshot or export using authorized Supabase backup tooling. Include Auth users, profiles, posts and relationships, messaging rows and the relevant schemas and grants. Back up objects in `blogdex-images` and `blogdex-avatars` separately. A database dump does not contain Storage file contents. Do not copy passwords, recovery codes, or credentials into the repository.
+2. Record the application commit and SQL run order. Restore the backup into a separate test project and verify that both database rows and storage objects are usable. Confirm the saved application build works with that restore.
+3. Each migration rolls back its transaction if it fails. On a failed cutover, limit access while diagnosing and retain a second snapshot of the current state to preserve new writes. For a complete rollback, restore the pre-upgrade backup to a separate project, restore the files, and test with the saved app commit before switching traffic under a separately authorized plan. Reconcile newer writes explicitly. Running old setup scripts or swapping only the client build is not a safe schema rollback.
+4. Turning off public reads prevents new unauthorized requests after cutover. Previously issued signed URLs and already downloaded copies cannot be retroactively withdrawn by this migration. Do not put signing-key changes or cache purges into the schema rollout. [Supabase Storage signing keys](https://supabase.com/docs/guides/storage/security/signing-keys)
+
+The existing DM encryption uses long-lived account keys and has no forward secrecy or key rotation. Preserve the original app origin and browser key storage, or use the existing recovery codes when changing devices. Independent security review and a real Supabase staging run are still necessary before a public release.

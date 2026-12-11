@@ -11,7 +11,7 @@ const tabs = [['inbox', 'Inbox'], ['following', 'Following'], ['search', 'Search
 const pageSize = 30;
 const historySize = 40;
 const dmError = error => ['42P01', 'PGRST205', 'PGRST202'].includes(error?.code)
-  ? 'Messaging is unavailable until the BlogDex messaging migration is applied.'
+  ? 'Messaging is unavailable until the Campus Connect messaging migration is applied.'
   : friendlyError(error);
 
 function useDmQuery(load, version) {

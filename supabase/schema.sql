@@ -2,6 +2,12 @@
 -- This script creates only blogdex_* objects. It adds no sample data.
 -- Safe to run again; existing BlogDex records are preserved.
 begin;
+do $$
+begin
+  if to_regclass('public.blogdex_memberships') is not null then
+    raise exception 'Campus Connect is installed. Use the campus migration files in README order.';
+  end if;
+end $$;
 
 create table if not exists public.blogdex_profiles (
   id uuid primary key references auth.users(id) on delete cascade,

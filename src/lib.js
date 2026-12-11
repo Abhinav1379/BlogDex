@@ -14,7 +14,7 @@ export function check(result) {
 export function friendlyError(error) {
   const message = error?.message || 'Something went wrong. Please try again.';
   if (['42P01', 'PGRST205', 'PGRST202'].includes(error?.code) || /schema cache|does not exist/i.test(message))
-    return 'BlogDex tables are not set up yet. Run supabase/schema.sql in the Supabase SQL Editor, then refresh.';
+    return 'Campus Connect setup is incomplete. Apply the SQL files in README order, then refresh.';
   if (error?.code === '23505') return 'That username or record already exists. Please choose another.';
   if (/failed to fetch|network/i.test(message)) return 'Could not reach Supabase. Check your internet connection and try again.';
   if (error?.code === '42501') return 'You do not have permission for this action. Your account may be suspended.';

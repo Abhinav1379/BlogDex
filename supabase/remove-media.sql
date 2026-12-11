@@ -10,6 +10,12 @@
 -- It does NOT delete files from Storage. After it succeeds, delete the
 -- "blogdex-media" bucket in Supabase Dashboard -> Storage (empty it first).
 begin;
+do $$
+begin
+  if to_regclass('public.blogdex_memberships') is not null then
+    raise exception 'Campus Connect is installed. Use the campus migration files in README order.';
+  end if;
+end $$;
 
 drop policy if exists blogdex_storage_read on storage.objects;
 drop policy if exists blogdex_storage_read_guard on storage.objects;

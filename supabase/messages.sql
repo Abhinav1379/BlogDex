@@ -1,5 +1,11 @@
 -- Run after schema.sql. Safe to run again.
 begin;
+do $$
+begin
+  if to_regclass('public.blogdex_memberships') is not null then
+    raise exception 'Campus Connect is installed. Use the campus migration files in README order.';
+  end if;
+end $$;
 
 create table if not exists public.blogdex_dm_keys (
   user_id uuid primary key references public.blogdex_profiles(id) on delete cascade,

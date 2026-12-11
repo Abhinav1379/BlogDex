@@ -1,5 +1,11 @@
 -- Run in Supabase SQL Editor to restore IMAGES ONLY. Existing text is preserved.
 begin;
+do $$
+begin
+  if to_regclass('public.blogdex_memberships') is not null then
+    raise exception 'Campus Connect is installed. Use the campus migration files in README order.';
+  end if;
+end $$;
 alter table public.blogdex_posts add column if not exists image_path text;
 alter table public.blogdex_profiles add column if not exists avatar_path text;
 grant insert (image_path), update (image_path) on public.blogdex_posts to authenticated;

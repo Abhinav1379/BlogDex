@@ -57,7 +57,7 @@ export default function Auth({ theme, toggleTheme }) {
     <section className="auth-story">
       <Brand />
       <div className="story-content">
-        <h1>Welcome to<span className="welcome-wordmark"><img src="/brand-logo.svg" alt="BlogDex" width="554" height="160" /></span></h1>
+        <h1>Welcome to<span className="welcome-wordmark">Campus Connect</span></h1>
         <p>Share your thoughts with<br />the world!</p>
         <div className="welcome-doodles" aria-hidden="true"><Icon name="message" size={30} /><Icon name="send" size={25} /><Icon name="message" size={34} /></div>
         <button className="button welcome-login" onClick={openLogin} disabled={busy}>Click Here to Login</button>
@@ -68,7 +68,7 @@ export default function Auth({ theme, toggleTheme }) {
       <Brand />
       <button className="icon-button auth-theme" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
       <div className="auth-form-wrap">
-        <h2 id="auth-heading">{isSignup ? 'Join BlogDex' : isReset ? 'Reset your password' : 'Login to BlogDex'}</h2>
+        <h2 id="auth-heading">{isSignup ? 'Join Campus Connect' : isReset ? 'Reset your password' : 'Login to Campus Connect'}</h2>
         {isReset && <p className="auth-reset-note">Enter your email and we’ll send you a reset link.</p>}
         <form onSubmit={submit} className="form-stack">
           {isSignup && <><label><span className="sr-only">Display name</span><div className="auth-input-row"><Icon name="user" /><input name="display_name" placeholder="Display name" autoComplete="name" required maxLength={50} /></div></label><label><span className="sr-only">Username</span><div className="auth-input-row"><span aria-hidden="true">@</span><input name="username" placeholder="Choose a username" autoComplete="username" autoCapitalize="none" required minLength={3} maxLength={24} pattern="[a-z0-9_]{3,24}" title="3–24 lowercase letters, numbers, or underscores" /></div></label></>}
@@ -82,7 +82,7 @@ export default function Auth({ theme, toggleTheme }) {
         {!isReset && <button type="button" className="text-button auth-resend" disabled={busy} onClick={resendConfirmation}>{confirmationEmail ? 'Resend confirmation email' : 'Need a new confirmation link?'}</button>}
         {isReset ? <button className="text-button auth-back" disabled={busy} onClick={() => changeMode('login')}><Icon name="back" size={16} /> Back to Login</button> : <p className="auth-switch">{isSignup ? 'Already have an account?' : 'Don’t have an account?'} <button className="text-button" disabled={busy} onClick={() => changeMode(isSignup ? 'login' : 'signup')}>{isSignup ? 'Login' : 'Sign Up'}</button></p>}
       </div>
-      <p className="auth-footer">© {new Date().getFullYear()} BlogDex</p>
+      <p className="auth-footer">© {new Date().getFullYear()} Campus Connect</p>
     </section>
   </main>;
 }
