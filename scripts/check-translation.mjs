@@ -17,6 +17,16 @@ const fakeFetch = async url => {
 assert.equal(await translateText('Hello', 'en', 'hi', fakeFetch), 'नमस्ते');
 await translateText('Hello', 'en', 'hi', fakeFetch);
 assert.equal(calls, 1);
+await translateText('Hello', 'en', 'hi', fakeFetch, { privateMessage: true });
+await translateText('Hello', 'en', 'hi', fakeFetch, { privateMessage: true });
+assert.equal(calls, 3);
+await translateText('x'.repeat(2000), 'en', 'hi', fakeFetch, { privateMessage: true });
+await assert.rejects(translateText('x'.repeat(2001), 'en', 'hi', fakeFetch, { privateMessage: true }), /2,000/);
+const canceled = new AbortController();
+canceled.abort();
+await assert.rejects(translateText('Canceled', 'en', 'hi', () => assert.fail('Aborted request sent'), {
+  privateMessage: true, signal: canceled.signal,
+}), { name: 'AbortError' });
 assert.equal(await translateText('Hello', 'en', 'en', fakeFetch), 'Hello');
 await assert.rejects(translateText('Hello', 'xx', 'hi', fakeFetch), /supported/);
 await assert.rejects(translateText('a'.repeat(1001), 'en', 'hi', fakeFetch), /1,000/);

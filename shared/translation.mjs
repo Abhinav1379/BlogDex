@@ -39,17 +39,23 @@ export function splitTranslation(text) {
 
 // shortcut: cache lasts for this tab only, use persistent caching if translation traffic grows.
 const cache = new Map();
-export async function translateText(text, from, to, fetcher = fetch) {
+export async function translateText(text, from, to, fetcher = fetch, { privateMessage = false, signal } = {}) {
   if (!codes.has(from) || !codes.has(to)) throw new Error('Choose a supported source and target language.');
-  if (!text.trim() || [...text].length > 1000) throw new Error('Translation supports posts up to 1,000 characters.');
+  if (!text.trim() || [...text].length > (privateMessage ? 2000 : 1000)) {
+    throw new Error(privateMessage ? 'Translation supports messages up to 2,000 characters.' : 'Translation supports posts up to 1,000 characters.');
+  }
   if (from === to) return text;
   const key = JSON.stringify([text, from, to]);
-  if (cache.has(key)) return cache.get(key);
+  if (!privateMessage && cache.has(key)) return cache.get(key);
   const translated = [];
   for (const chunk of splitTranslation(text)) {
+    signal?.throwIfAborted();
     if (!chunk.trim()) { translated.push(chunk); continue; }
     const query = new URLSearchParams({ q: chunk, langpair: `${from}|${to}` });
-    const response = await fetcher(`https://api.mymemory.translated.net/get?${query}`, { signal: AbortSignal.timeout(15000), referrerPolicy: 'no-referrer' });
+    const timeout = AbortSignal.timeout(15000);
+    const response = await fetcher(`https://api.mymemory.translated.net/get?${query}`, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout, referrerPolicy: 'no-referrer',
+    });
     if (!response.ok) throw new Error(response.status === 429 ? 'Free translation limit reached. Try again later.' : 'Translation service is unavailable. Try again later.');
     const data = await response.json();
     if (data.quotaFinished || Number(data.responseStatus) === 429) throw new Error('Free translation limit reached. Try again tomorrow.');
@@ -58,7 +64,9 @@ export async function translateText(text, from, to, fetcher = fetch) {
     translated.push(data.responseData.translatedText);
   }
   const result = translated.join(' ');
-  if (cache.size >= 200) cache.delete(cache.keys().next().value);
-  cache.set(key, result);
+  if (!privateMessage) {
+    if (cache.size >= 200) cache.delete(cache.keys().next().value);
+    cache.set(key, result);
+  }
   return result;
 }

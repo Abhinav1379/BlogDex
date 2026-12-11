@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom';
 import { createIdentity, openConversation, openMessage, restoreIdentity, sealMessage } from '../../shared/dm-crypto.mjs';
 import { Avatar, Empty, ErrorBox, Icon, Modal, Spinner } from '../components/ui';
-import { languages } from '../../shared/translation.mjs';
+import PostTranslation from '../components/PostTranslation';
 import { useApp } from '../context';
 import { messagingKey } from '../dm-storage';
 import { check, compact, friendlyError, supabase, timeAgo } from '../lib';
@@ -466,7 +466,9 @@ function Conversation({ peerId, identity }) {
       <div className="modal-body form-stack"><p>Compare this code with your contact through a trusted channel. Both codes should match.</p><code className="dm-code">{secret.data?.safetyCode}</code></div>
     </Modal>}
     {report && <ReportMessage messageId={report} onClose={() => setReport(null)} />}
-    {translationText && <TranslateMessage text={translationText} onClose={() => setTranslateId(null)} />}
+    {translationText && <Modal title="Translate message" onClose={() => setTranslateId(null)}>
+      <div className="modal-body"><PostTranslation text={translationText} privateMessage /></div>
+    </Modal>}
     {forwarding && <ForwardMessages identity={identity} texts={selectedTexts} onClose={() => setForwarding(false)} onDone={() => {
       setForwarding(false); setSelectedIds(null); refreshDms(); notify('Messages forwarded.');
     }} />}
@@ -486,51 +488,6 @@ function Conversation({ peerId, identity }) {
       </div>
     </Modal>}
   </div>;
-}
-
-function TranslateMessage({ text, onClose }) {
-  const [from, setFrom] = useState('en');
-  const [to, setTo] = useState('hi');
-  const [result, setResult] = useState('');
-  const [progress, setProgress] = useState(null);
-  const [error, setError] = useState('');
-  const request = useRef(null);
-  useEffect(() => () => request.current?.abort(), []);
-  async function translate(event) {
-    event.preventDefault();
-    const controller = new AbortController();
-    const { signal } = controller;
-    request.current = controller;
-    setProgress('Preparing translation…'); setResult(''); setError('');
-    let translator;
-    try {
-      translator = await globalThis.Translator.create({
-        sourceLanguage: from, targetLanguage: to, signal,
-        monitor: monitor => monitor.addEventListener('downloadprogress', event => {
-          if (!signal.aborted) setProgress(`Downloading language data… ${Math.round(event.loaded * 100)}%`);
-        }),
-      });
-      setProgress('Translating…');
-      const translated = await translator.translate(text, { signal });
-      if (!signal.aborted) setResult(translated);
-    } catch {
-      if (!signal.aborted) setError('This language pair is unavailable on this device. Try a different pair.');
-    } finally {
-      translator?.destroy();
-      if (!signal.aborted) setProgress(null);
-    }
-  }
-  return <Modal title="Translate message" onClose={onClose}>
-    {globalThis.Translator ? <form className="modal-body form-stack" onSubmit={translate}>
-      <p>This translation runs on your device. Your browser may download language files first.</p>
-      <label>Original language<select value={from} disabled={Boolean(progress)} onChange={event => { setFrom(event.target.value); setResult(''); }}>{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
-      <label>Translate to<select value={to} disabled={Boolean(progress)} onChange={event => { setTo(event.target.value); setResult(''); }}>{languages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
-      <button className="button primary" disabled={Boolean(progress) || from === to}>Translate</button>
-      {progress && <p role="status">{progress}</p>}
-      <ErrorBox message={error} />
-      {result && <p className="dm-report-reason" lang={to} dir="auto" aria-live="polite">{result}</p>}
-    </form> : <p className="modal-body">This browser doesn’t support on-device translation.</p>}
-  </Modal>;
 }
 
 function ForwardMessages({ identity, texts, onClose, onDone }) {
