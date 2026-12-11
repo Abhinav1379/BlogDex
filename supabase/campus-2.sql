@@ -239,7 +239,9 @@ begin
   if not found then raise exception 'Promotion unavailable for review' using errcode = '42501'; end if;
 end $$;
 
-create or replace view public.blogdex_feed with (security_invoker = true) as
+-- Preserve the established feed columns and append structured content fields.
+drop view if exists public.blogdex_feed;
+create view public.blogdex_feed with (security_invoker = true) as
 select p.id, p.author_id, p.body, p.created_at, p.updated_at, p.removed_at, a.username, a.display_name,
   (select count(*) from public.blogdex_likes l where l.post_id = p.id) as like_count,
   (select count(*) from public.blogdex_comments c where c.post_id = p.id) as comment_count,
@@ -254,6 +256,7 @@ select p.id, p.author_id, p.body, p.created_at, p.updated_at, p.removed_at, a.us
   case when p.entry_type = 'gig' and p.details->>'pay' ~ '^[0-9]{1,8}(\.[0-9]{1,2})?$' then (p.details->>'pay')::numeric end as gig_pay
 from public.blogdex_posts p join public.blogdex_profiles a on a.id = p.author_id
 where p.removed_at is null and not a.is_suspended and public.blogdex_member_visible(a.id);
+grant select on public.blogdex_feed to authenticated;
 
 create or replace view public.blogdex_trending with (security_invoker = true) as
 select lower(tag[1]) as tag, count(distinct p.id) as post_count

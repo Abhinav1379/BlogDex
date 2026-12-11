@@ -349,10 +349,10 @@ returns boolean language sql stable security definer set search_path = '' as $$
     and exists (select 1 from public.blogdex_memberships m where m.user_id = member and m.campus_role in ('organiser','moderator'))
 $$;
 
--- Keep the existing view's column order for existing clients.
+-- Create the legacy-shaped view only if no earlier migration created it.
 do $migration$
 begin
-if to_regclass('public.blogdex_post_types') is null then execute $definition$
+if to_regclass('public.blogdex_feed') is null then execute $definition$
 create or replace view public.blogdex_feed with (security_invoker = true) as
 select p.id, p.author_id, p.body, p.created_at, p.updated_at, p.removed_at, a.username, a.display_name,
   (select count(*) from public.blogdex_likes l where l.post_id = p.id) as like_count,
