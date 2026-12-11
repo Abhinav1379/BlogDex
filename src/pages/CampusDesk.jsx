@@ -123,7 +123,7 @@ export default function CampusDesk() {
     const campus = data.get('campus') || membership?.university_id;
     if (action === 'university') run(supabase.from('blogdex_universities').insert({ name: String(data.get('name')).trim() }), 'University added.');
     if (action === 'domain') run(supabase.from('blogdex_university_domains').upsert({
-      domain: String(data.get('domain')).trim().toLowerCase(), university_id: campus,
+      domain: String(data.get('domain')).trim().toLowerCase(), university_id: campus, enabled: true,
     }), 'Email domain saved.');
     if (action === 'invite') run(supabase.rpc('blogdex_issue_campus_invite', { campus }));
     if (action === 'role') {
@@ -145,7 +145,13 @@ export default function CampusDesk() {
         <label>University<CampusSelect universities={universities} /></label>
         <label>Allowed email domain<input name="domain" placeholder="students.example.edu" required /></label>
         <button className="button secondary" disabled={busy}>Save domain</button>
-        {domains.length > 0 && <ul>{domains.map(row => <li key={row.domain}>{row.domain} · {universities.find(campus => campus.id === row.university_id)?.name}</li>)}</ul>}
+        {domains.length > 0 && <ul>{domains.map(row => <li key={row.domain}>
+          {row.domain} · {universities.find(campus => campus.id === row.university_id)?.name}
+          <button type="button" className="text-button" disabled={busy} onClick={() => run(
+            supabase.from('blogdex_university_domains').update({ enabled: !row.enabled }).eq('domain', row.domain),
+            row.enabled ? 'Domain disabled for new verification.' : 'Domain enabled.',
+          )}>{row.enabled ? 'Disable domain' : 'Enable domain'}</button>
+        </li>)}</ul>}
       </form>
       {membership?.university_id && <form className="form-stack" onSubmit={event => submit(event, 'role')}>
         <label>Verified username<input name="username" required /></label>

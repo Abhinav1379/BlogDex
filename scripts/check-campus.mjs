@@ -104,12 +104,20 @@ await q("select blogdex_set_campus_role($1,'organiser')",[alice]);
 const expired = (await q('select blogdex_issue_campus_invite($1) as code',[campusB]))[0].code;
 await exec('reset role');
 const pending = crypto.randomUUID();
-await q("insert into auth.users(id,email,email_confirmed_at) values($1,'pending@example.test',now())",[pending]);
+await q("insert into auth.users(id,email,email_confirmed_at) values($1,'pending@campus-b.edu',now())",[pending]);
 await q("insert into blogdex_profiles(id,username,display_name) values($1,'pending_user','Pending')",[pending]);
 await q("update blogdex_campus_invites set expires_at=now()-interval '1 second' where code_hash=sha256(convert_to($1,'UTF8'))",[expired]);
 await who(pending);
 await assert.rejects(q('select blogdex_verify_campus($1)',[invitation]),/Invalid or expired/);
 await assert.rejects(q('select blogdex_verify_campus($1)',[expired]),/Invalid or expired/);
+await who(admin);
+await q("update blogdex_university_domains set enabled=false where domain='campus-b.edu'");
+await who(pending);
+await assert.rejects(q('select blogdex_verify_campus()'),/confirmed login/);
+await who(bob);
+assert.equal((await q('select blogdex_current_campus() as campus'))[0].campus,campusB);
+await who(admin);
+await q("update blogdex_university_domains set enabled=true where domain='campus-b.edu'");
 
 async function structured(uid, type, audience, details, extra = {}) {
   const id = crypto.randomUUID();

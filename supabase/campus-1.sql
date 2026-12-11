@@ -8,6 +8,7 @@ create table if not exists public.blogdex_university_domains (
   domain text primary key check (domain ~ '^[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$' and char_length(domain) <= 253),
   university_id uuid not null references public.blogdex_universities
 );
+alter table public.blogdex_university_domains add column if not exists enabled boolean not null default true;
 create table if not exists public.blogdex_memberships (
   user_id uuid primary key references public.blogdex_profiles on delete cascade,
   university_id uuid not null references public.blogdex_universities,
@@ -173,8 +174,8 @@ $$;
 
 grant select on public.blogdex_universities, public.blogdex_university_domains, public.blogdex_campus_requests to authenticated;
 grant insert (name) on public.blogdex_universities to authenticated;
-grant insert (domain, university_id) on public.blogdex_university_domains to authenticated;
-grant update (domain, university_id) on public.blogdex_university_domains to authenticated;
+grant insert (domain, university_id, enabled) on public.blogdex_university_domains to authenticated;
+grant update (domain, university_id, enabled) on public.blogdex_university_domains to authenticated;
 drop policy if exists campus_directory on public.blogdex_universities;
 create policy campus_directory on public.blogdex_universities for select to authenticated using (true);
 drop policy if exists campus_create_university on public.blogdex_universities;
@@ -218,7 +219,7 @@ begin
   else
     select d.university_id into campus from auth.users u join public.blogdex_university_domains d
       on d.domain = split_part(lower(u.email), '@', 2)
-      where u.id = member and u.email_confirmed_at is not null;
+      where u.id = member and u.email_confirmed_at is not null and d.enabled;
     if campus is null then raise exception 'No university matches your confirmed login email'; end if;
   end if;
   perform public.blogdex_attach_membership(member, campus, case when invite_code is null then 'email' else 'invite' end);
