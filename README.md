@@ -1,6 +1,6 @@
 # BlogDex setup / restore connection
 
-## Announcements and free translation
+## Announcements and free translations
 
 Anyone can include `#announcement` in a post to display an Announcement badge (case insensitive, exact hashtag). This is a user-applied label, not an admin verification badge. No database migration is needed.
 
