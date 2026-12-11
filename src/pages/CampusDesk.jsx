@@ -5,12 +5,14 @@ import { useApp } from '../context';
 import { check, friendlyError, supabase } from '../lib';
 
 export function CampusSelect({ universities, ...props }) {
-  return <select name="campus" required {...props}><option value="">Choose a university</option>
+  return <select name="campus" required disabled={!universities.length} {...props}><option value="">
+    {universities.length ? 'Choose a university' : 'No universities available'}
+  </option>
     {universities.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>;
 }
 
 export function useUniversities(version) {
-  const [universities, setUniversities] = useState([]);
+  const [universities, setUniversities] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
@@ -21,12 +23,12 @@ export function useUniversities(version) {
     });
     return () => { active = false; };
   }, [version]);
-  return { universities, error };
+  return { universities: universities ?? [], loading: universities === null && !error, error };
 }
 
 export function VerifyCampus({ error: bootstrapError }) {
   const { session, membership, isAdmin, refresh, signOut, notify, version } = useApp();
-  const { universities, error: campusError } = useUniversities(version);
+  const { universities, loading, error: campusError } = useUniversities(version);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function run(work, success) {
@@ -48,7 +50,8 @@ export function VerifyCampus({ error: bootstrapError }) {
   }
   return <main className="setup-page"><Brand /><div className="setup-card">
     <h1>Verify your campus</h1>
-    <p>Use a confirmed university email, a campus invite, or a manual verification request.</p>
+    <p>Verify your confirmed university email, enter an invite code from a campus moderator or site administrator, or request manual approval.</p>
+    {isAdmin && <p>Signed in as super admin. <a href="#campus-desk">Open Campus desk</a> to add universities, link email domains, or create invites.</p>}
     <ErrorBox message={bootstrapError || campusError || error} onRetry={refresh} />
     <div className="form-stack">
       <button className="button primary" disabled={busy} onClick={() => run(() => supabase.rpc('blogdex_verify_campus'))}>Verify {session.user.email}</button>
@@ -57,10 +60,14 @@ export function VerifyCampus({ error: bootstrapError }) {
         <button className="button secondary" disabled={busy}>Change login email</button>
       </form>
       <form className="form-stack" onSubmit={event => submit(event, 'invite')}>
-        <label>Campus invite code<input name="code" autoComplete="off" required /></label>
+        <label>Campus invite code<input name="code" autoComplete="off" spellCheck={false} required /></label>
+        <small>Use one code per account. Confirm your login email before redeeming it.</small>
         <button className="button secondary" disabled={busy}>Use invite</button>
       </form>
       {membership?.request_status === 'pending' ? <p role="status">Your campus request is pending.</p> :
+        loading ? <p role="status">Loading universities…</p> :
+        campusError ? null :
+        !universities.length ? <p>{isAdmin ? 'Add your first university in Campus desk to enable manual requests.' : 'No universities have been added yet. Ask the site administrator to add yours.'}</p> :
         <form className="form-stack" onSubmit={event => submit(event, 'manual')}>
           {membership?.request_status === 'declined' && <p>Your previous request was declined. You can submit another after 24 hours.</p>}
           <label>University<CampusSelect universities={universities} /></label>
@@ -134,8 +141,9 @@ export default function CampusDesk() {
     }
   }
   if (!allowed) return <p>Campus desk is available to campus moderators.</p>;
-  return <section className="main-column campus-desk">
+  return <section id="campus-desk" className="main-column campus-desk">
     <h1>Campus desk</h1><ErrorBox message={error || directoryError} />
+    {isAdmin && <p>Add a university first. Then link its exact student email domain for email verification, or create an invite for someone whose email uses another domain.</p>}
     {isAdmin && <div className="campus-tools">
       <form className="form-stack" onSubmit={event => submit(event, 'university')}>
         <label>University name<input name="name" minLength={2} maxLength={120} required /></label>
@@ -144,7 +152,7 @@ export default function CampusDesk() {
       <form className="form-stack" onSubmit={event => submit(event, 'domain')}>
         <label>University<CampusSelect universities={universities} /></label>
         <label>Allowed email domain<input name="domain" placeholder="students.example.edu" required /></label>
-        <button className="button secondary" disabled={busy}>Save domain</button>
+        <button className="button secondary" disabled={busy || !universities.length}>Save domain</button>
         {domains.length > 0 && <ul>{domains.map(row => <li key={row.domain}>
           {row.domain} · {universities.find(campus => campus.id === row.university_id)?.name}
           <button type="button" className="text-button" disabled={busy} onClick={() => run(
@@ -161,7 +169,7 @@ export default function CampusDesk() {
     </div>}
     <form className="form-stack campus-panel" onSubmit={event => submit(event, 'invite')}>
       {isAdmin && <label>University<CampusSelect universities={universities} /></label>}
-      <button className="button secondary" disabled={busy}>Create a single-use invite</button>
+      <button className="button secondary" disabled={busy || (isAdmin && !universities.length)}>Create a single-use invite</button>
       {code && <label>Invite code · expires in seven days<input readOnly value={code} onFocus={event => event.target.select()} /></label>}
     </form>
     <h2>Verification requests</h2>

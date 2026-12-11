@@ -13,7 +13,27 @@ Apply and verify in a **local or test Supabase project** first. Each Campus Conn
 
 If an existing project lacks one of the base features, apply its current base file **before** `campus-1.sql`. Stop if a migration reports an error. Campus migrations can be reapplied in order. The base setup scripts stop after Campus Connect is installed. Do not run archived copies of those scripts against the upgraded database.
 
-The single existing administrator becomes super admin. On a fresh test project only, create and confirm a test admin account, complete the profile, then assign the single admin role with `supabase/setup-admin.sql`. The super admin can open the Campus desk before campus verification to create universities and record exact allowed email domains. Disabling a domain stops new verification through that domain and preserves existing memberships. Configure Supabase Auth to require ownership confirmation for account emails in the test project before testing domain-based verification.
+## First university and admin
+
+Universities are added by your site's super admin. If the university picker is empty, check that the app's `VITE_SUPABASE_URL` and publishable key point to the same Supabase project where you ran the campus migrations and added universities.
+
+The existing BlogDex admin becomes the Campus Connect super admin. To identify the account, run this read-only query in your project's SQL Editor:
+
+```sql
+select u.email, p.username
+from public.blogdex_admin a
+join auth.users u on u.id = a.user_id
+join public.blogdex_profiles p on p.id = a.user_id;
+```
+
+1. If a fresh test project returns no rows, sign up, confirm your email, and finish your profile. Replace `YOUR_ADMIN_EMAIL_HERE` in `supabase/setup-admin.sql` with that email and run the script in the test project's SQL Editor. The script replaces the single admin if one already exists.
+2. Sign in with that account and open **Campus desk**. It is available on the verification screen before the admin joins a campus.
+3. Select **Add university**. Then select that university under **Allowed email domain** and save the exact domain, such as `students.example.edu`. Students with a confirmed login at that domain can use **Verify**. Saving a domain is optional for invites and manual approval. Disabling a domain stops new verification by that domain and preserves existing memberships.
+4. To invite someone, choose the university and select **Create a single-use invite**. Give them the resulting code. They confirm their account email, finish their profile, and paste it under **Campus invite code**. For manual approval, they choose the university and send a request, which the admin or campus moderator reviews in **Campus desk**.
+
+### Demo code
+
+After the campus migrations, run `supabase/demo-invite.sql` in a **local or test project**. It adds **Demo University** and returns a fresh `demo_invite_code`. Enter it on **Verify your campus** with a confirmed test account that has not joined a campus. It works once, expires after seven days, and needs no domain or manual approval. Run the script again for a second code.
 
 ## How it works
 
